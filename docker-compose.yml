@@ -1,0 +1,165 @@
+# ============================================================================
+#  Cluster MongoDB shardé — Domaine : Mobilité / Livraison (UrbanMove)
+#  Master IA — Bases de données NoSQL — Devoir MongoDB
+#
+#  Topologie (voir docs/ARCHITECTURE.md) :
+#    - 1 config server  (replica set  configrs)         : cfg1
+#    - 4 shards :
+#        shard1rs = replica set 3 membres (shard1a/b/c)  <- sert la Partie 3 (cohérence)
+#        shard2rs = replica set 1 membre  (shard2)
+#        shard3rs = replica set 1 membre  (shard3)
+#        shard4rs = replica set 1 membre  (shard4)
+#    - 1 routeur mongos  (point d'entrée applicatif, port hôte 27017)
+#
+#  Sécurité : authentification interne du cluster par keyFile partagé
+#             (équivaut à --auth : l'auth utilisateur est active dès le démarrage).
+# ============================================================================
+
+x-mongod-common: &mongod-common
+  image: mongo:${MONGO_VERSION:-7.0}
+  restart: unless-stopped
+  networks: [mongocluster]
+  volumes:
+    - ./security/keyfile:/etc/keyfile:ro
+  healthcheck:
+    test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+
+# Le keyFile monté est copié dans /tmp, forcé en 400 et attribué à mongodb
+# (MongoDB refuse un keyFile trop permissif). On exec ensuite l'entrypoint officiel.
+x-prep: &prep
+  bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile && exec docker-entrypoint.sh"
+
+services:
+  # ---------------------- CONFIG SERVER ----------------------
+  cfg1:
+    <<: *mongod-common
+    container_name: cfg1
+    hostname: cfg1
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --configsvr --replSet configrs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27019:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - cfg1-data:/data/db
+
+  # ---------------------- SHARD 1 (RS 3 membres) ----------------------
+  shard1a:
+    <<: *mongod-common
+    container_name: shard1a
+    hostname: shard1a
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --shardsvr --replSet shard1rs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27111:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - shard1a-data:/data/db
+
+  shard1b:
+    <<: *mongod-common
+    container_name: shard1b
+    hostname: shard1b
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --shardsvr --replSet shard1rs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27112:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - shard1b-data:/data/db
+
+  shard1c:
+    <<: *mongod-common
+    container_name: shard1c
+    hostname: shard1c
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --shardsvr --replSet shard1rs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27113:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - shard1c-data:/data/db
+
+  # ---------------------- SHARD 2 (RS 1 membre) ----------------------
+  shard2:
+    <<: *mongod-common
+    container_name: shard2
+    hostname: shard2
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --shardsvr --replSet shard2rs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27121:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - shard2-data:/data/db
+
+  # ---------------------- SHARD 3 (RS 1 membre) ----------------------
+  shard3:
+    <<: *mongod-common
+    container_name: shard3
+    hostname: shard3
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --shardsvr --replSet shard3rs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27131:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - shard3-data:/data/db
+
+  # ---------------------- SHARD 4 (RS 1 membre) ----------------------
+  shard4:
+    <<: *mongod-common
+    container_name: shard4
+    hostname: shard4
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongod --shardsvr --replSet shard4rs --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017 --wiredTigerCacheSizeGB ${WT_CACHE_GB:-0.25}"
+    ports: ["27141:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+      - shard4-data:/data/db
+
+  # ---------------------- ROUTEUR MONGOS ----------------------
+  mongos:
+    image: mongo:${MONGO_VERSION:-7.0}
+    container_name: mongos
+    hostname: mongos
+    restart: unless-stopped
+    networks: [mongocluster]
+    depends_on:
+      cfg1: {condition: service_healthy}
+    command: >
+      bash -c "cp /etc/keyfile /tmp/keyfile && chmod 400 /tmp/keyfile && chown mongodb /tmp/keyfile &&
+      exec docker-entrypoint.sh mongos --configdb configrs/cfg1:27017 --keyFile /tmp/keyfile
+      --bind_ip_all --port 27017"
+    ports: ["27017:27017"]
+    volumes:
+      - ./security/keyfile:/etc/keyfile:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+networks:
+  mongocluster:
+    driver: bridge
+
+volumes:
+  cfg1-data:
+  shard1a-data:
+  shard1b-data:
+  shard1c-data:
+  shard2-data:
+  shard3-data:
+  shard4-data:

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soutenance — MongoDB Sharding, Sécurité & Performances (UrbanMove)</title>
+<style>
+  :root{
+    --bg:#0d1117; --bg2:#161b22; --fg:#e6edf3; --muted:#9198a1;
+    --accent:#00d09c; --accent2:#3b82f6; --line:#30363d; --warn:#f0883e;
+    --code:#1c2128;
+  }
+  @media (prefers-color-scheme:light){
+    :root{--bg:#ffffff;--bg2:#f6f8fa;--fg:#1f2328;--muted:#59636e;--accent:#00996f;--accent2:#2563eb;--line:#d0d7de;--warn:#bc4c00;--code:#f6f8fa;}
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+  .deck{height:100vh;width:100vw;position:relative}
+  .slide{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:5vh 7vw;animation:fade .35s ease}
+  .slide.active{display:flex}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  h1{font-size:clamp(28px,4.6vw,58px);line-height:1.08;letter-spacing:-.02em;margin-bottom:.4em}
+  h2{font-size:clamp(22px,3.2vw,40px);letter-spacing:-.02em;margin-bottom:.7em;display:flex;align-items:center;gap:.5em}
+  h2 .tag{font-size:.4em;font-weight:600;color:var(--bg);background:var(--accent);padding:.35em .7em;border-radius:99px;letter-spacing:.02em}
+  p,li{font-size:clamp(15px,1.7vw,22px);line-height:1.5;color:var(--fg)}
+  .muted{color:var(--muted)}
+  ul{margin-left:1.1em;display:grid;gap:.55em;margin-top:.3em}
+  li::marker{color:var(--accent)}
+  .lead{font-size:clamp(17px,2vw,26px);color:var(--muted);max-width:60ch}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:1.2em;margin-top:.4em}
+  .card{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:1.1em 1.3em}
+  .card h3{font-size:clamp(15px,1.7vw,20px);margin-bottom:.35em;color:var(--accent)}
+  .card p,.card li{font-size:clamp(13px,1.4vw,17px)}
+  table{border-collapse:collapse;width:100%;margin-top:.5em;font-size:clamp(12px,1.35vw,17px)}
+  th,td{text-align:left;padding:.5em .7em;border-bottom:1px solid var(--line)}
+  th{color:var(--accent2);font-weight:600}
+  code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .code{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:.9em 1.1em;font-family:ui-monospace,Menlo,monospace;font-size:clamp(12px,1.35vw,16px);color:var(--fg);white-space:pre;overflow:auto;margin-top:.6em}
+  .kbd{color:var(--accent)}
+  .pill{display:inline-block;background:var(--bg2);border:1px solid var(--line);border-radius:99px;padding:.25em .8em;font-size:.85em;color:var(--muted);margin:.15em .2em}
+  .cover{align-items:flex-start}
+  .cover .sub{color:var(--muted);font-size:clamp(16px,2vw,26px);margin-bottom:1.4em}
+  .cover .meta{margin-top:auto;color:var(--muted);font-size:clamp(13px,1.5vw,18px)}
+  .accent{color:var(--accent)}
+  .accent2{color:var(--accent2)}
+  .big{font-size:clamp(40px,8vw,110px);font-weight:800;letter-spacing:-.03em;line-height:1}
+  .row{display:flex;gap:1.5em;align-items:center;flex-wrap:wrap}
+  .stat{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:1em 1.3em;flex:1;min-width:140px}
+  .stat .n{font-size:clamp(26px,4vw,48px);font-weight:800;color:var(--accent)}
+  .stat .l{color:var(--muted);font-size:.9em;margin-top:.2em}
+  .arch{display:flex;flex-direction:column;align-items:center;gap:.6em;margin-top:.4em}
+  .node{border:1px solid var(--line);border-radius:10px;padding:.5em 1em;background:var(--bg2);text-align:center;font-size:clamp(12px,1.4vw,17px)}
+  .node.router{border-color:var(--accent);color:var(--accent);font-weight:600}
+  .node.cfg{border-color:var(--accent2);color:var(--accent2)}
+  .shards{display:flex;gap:.7em;flex-wrap:wrap;justify-content:center}
+  .shard{border:1px solid var(--line);border-radius:10px;padding:.6em .9em;background:var(--bg2);text-align:center;min-width:120px}
+  .shard b{color:var(--accent)}
+  .shard small{color:var(--muted);display:block;margin-top:.2em}
+  .conn{color:var(--muted);font-size:1.4em;line-height:.5}
+  footer{position:fixed;bottom:14px;left:0;right:0;display:flex;justify-content:space-between;padding:0 7vw;color:var(--muted);font-size:13px;pointer-events:none}
+  .bar{position:fixed;top:0;left:0;height:3px;background:var(--accent);transition:width .3s}
+  .hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);color:var(--muted);font-size:12px}
+  @media print{.slide{display:flex!important;position:relative;page-break-after:always;height:100vh}.bar,footer,.hint{display:none}}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<div class="deck" id="deck">
+
+  <!-- 1 COVER -->
+  <section class="slide active cover">
+    <span class="pill">Master IA · Bases de données NoSQL · 2025/2026 · DIT</span>
+    <h1 style="margin-top:.5em">MongoDB — Sharding,<br><span class="accent">Sécurité</span> & <span class="accent2">Performances</span></h1>
+    <p class="sub">Architecture distribuée pour une plateforme de mobilité & livraison <b>UrbanMove</b></p>
+    <div class="meta">
+      Groupe : <b>_(noms des étudiants)_</b><br>
+      Soutenance — 15 minutes
+    </div>
+  </section>
+
+  <!-- 2 PLAN -->
+  <section class="slide">
+    <h2>Plan de la présentation</h2>
+    <div class="grid">
+      <div class="card"><h3>1 · Contexte & domaine</h3><p>Pourquoi UrbanMove justifie une architecture MongoDB avancée</p></div>
+      <div class="card"><h3>2 · Architecture de sharding</h3><p>Cluster 4 shards, config server, routeur</p></div>
+      <div class="card"><h3>3 · Sécurité</h3><p>Authentification interne + RBAC</p></div>
+      <div class="card"><h3>4 · Cohérence</h3><p>Write / read concern, read preference</p></div>
+      <div class="card"><h3>5 · Clés de sharding</h3><p>Hashed vs ranged vs zones</p></div>
+      <div class="card"><h3>6 · Performances + Use case</h3><p>Index, agrégations, benchmarks, démo live</p></div>
+    </div>
+  </section>
+
+  <!-- 3 CONTEXTE -->
+  <section class="slide">
+    <h2>Le domaine : mobilité & livraison multi-pays</h2>
+    <p class="lead">UrbanMove opère dans 4 pays et enregistre des centaines de milliers de courses. Un contexte qui réunit toutes les contraintes du devoir.</p>
+    <div class="grid" style="margin-top:1em">
+      <div class="card"><h3>Volume & croissance</h3><p>Écritures massives → besoin de <b>scale horizontal</b> (sharding).</p></div>
+      <div class="card"><h3>Résidence des données</h3><p>Chaque pays garde ses données → <b>zone sharding</b>.</p></div>
+      <div class="card"><h3>Charge mixte OLTP + BI</h3><p>Temps réel + reporting → <b>read preferences</b>.</p></div>
+      <div class="card"><h3>Données sensibles</h3><p>Clients + paiements → <b>authentification & RBAC</b>.</p></div>
+    </div>
+  </section>
+
+  <!-- 4 MODELE DE DONNEES -->
+  <section class="slide">
+    <h2>Modèle de données</h2>
+    <table>
+      <tr><th>Collection</th><th>Contenu</th><th>Clé de sharding</th><th>Volume</th></tr>
+      <tr><td><code>users</code></td><td>riders (clients)</td><td><code>{ _id: "hashed" }</code></td><td>~5 000</td></tr>
+      <tr><td><code>providers</code></td><td>conducteurs (chauffeurs & livreurs)</td><td>non shardée</td><td>~1 500</td></tr>
+      <tr><td><code>trips</code></td><td>courses (centrale)</td><td><code>{ country:1, requested_at:1 }</code> + zones</td><td>~200 000</td></tr>
+      <tr><td><code>payments</code></td><td>transactions</td><td><code>{ user_id:1, created_at:1 }</code></td><td>~120 000</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1em">Modélisation : coordonnées <b>embarquées</b> (lues avec la course) ; <code>user_id</code>/<code>provider_id</code> en <b>référence</b> (entités partagées). « Ce qui est lu ensemble est stocké ensemble ».</p>
+  </section>
+
+  <!-- 5 ARCHITECTURE -->
+  <section class="slide">
+    <h2><span class="tag">Partie 1</span> Architecture du cluster</h2>
+    <div class="arch">
+      <div class="node router">Application → mongos (routeur, port 27017)</div>
+      <div class="conn">▼</div>
+      <div class="node cfg">Config Server — configrs (catalogue : shards, chunks, zones)</div>
+      <div class="conn">▼</div>
+      <div class="shards">
+        <div class="shard"><b>shard1rs</b><small>3 membres · Zone BJ</small></div>
+        <div class="shard"><b>shard2rs</b><small>1 membre · Zone TG</small></div>
+        <div class="shard"><b>shard3rs</b><small>1 membre · Zone CI</small></div>
+        <div class="shard"><b>shard4rs</b><small>1 membre · Zone GA</small></div>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:1em">Chaque shard est un <b>replica set</b> (haute disponibilité). shard1rs à 3 membres pour démontrer la cohérence (Partie 3). Déploiement 100 % automatisé : <code>make setup</code>.</p>
+  </section>
+
+  <!-- 6 CLUSTER OPERATIONNEL (vrais chiffres) -->
+  <section class="slide">
+    <h2>Cluster opérationnel — <span class="accent">preuve</span></h2>
+    <p class="muted">Sortie réelle de <code>sh.status()</code> après <code>make setup</code></p>
+    <div class="row" style="margin:1em 0">
+      <div class="stat"><div class="n">4</div><div class="l">shards actifs (state 1)</div></div>
+      <div class="stat"><div class="n">4</div><div class="l">zones (BJ·TG·CI·GA)</div></div>
+      <div class="stat"><div class="n">3</div><div class="l">collections shardées</div></div>
+      <div class="stat"><div class="n">✓</div><div class="l">balancer actif</div></div>
+    </div>
+    <div class="code">trips  → BJ chunk ⟶ shard1rs   TG ⟶ shard2rs   CI ⟶ shard3rs   GA ⟶ shard4rs
+users  → clé hachée : 8 chunks répartis 2 / shard  (distribution uniforme)</div>
+  </section>
+
+  <!-- 7 SECURITE -->
+  <section class="slide">
+    <h2><span class="tag">Partie 2</span> Sécurité</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Authentification</h3>
+        <ul>
+          <li><b>Interne :</b> keyFile partagé (auth membre-à-membre)</li>
+          <li>Active de facto <code>--auth</code> : plus de connexion anonyme</li>
+          <li><b>Client :</b> SCRAM-SHA-256, <code>authSource=admin</code></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Autorisation (RBAC)</h3>
+        <table>
+          <tr><th>Compte</th><th>Rôle</th></tr>
+          <tr><td>root</td><td>root</td></tr>
+          <tr><td>urbanmove_app</td><td>readWrite</td></tr>
+          <tr><td>urbanmove_analyst</td><td>read (BI)</td></tr>
+          <tr><td>urbanmove_dispatch</td><td><b>custom</b> : trips only</td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:.9em"><b>Moindre privilège démontré</b> (<code>make authtest</code>) : le dispatcher lit <code>trips</code> mais est <b>refusé</b> sur <code>users</code> et sur <code>delete</code>.</p>
+  </section>
+
+  <!-- 8 COHERENCE intro -->
+  <section class="slide">
+    <h2><span class="tag">Partie 3</span> Cohérence ajustable</h2>
+    <p class="lead">MongoDB laisse choisir, <b>requête par requête</b>, le compromis latence ↔ garanties.</p>
+    <div class="grid" style="margin-top:.8em">
+      <div class="card"><h3>Write concern</h3><p>Combien de nœuds confirment l'écriture ? <code>w:1</code> → rapide · <code>w:"majority"</code> → durable</p></div>
+      <div class="card"><h3>Read concern</h3><p>Quelles données la lecture voit-elle ? <code>local</code> · <code>majority</code> · <code>linearizable</code></p></div>
+      <div class="card"><h3>Read preference</h3><p>Quel membre sert la lecture ? <code>primary</code> · <code>secondaryPreferred</code> …</p></div>
+      <div class="card"><h3>CAP</h3><p>Partition → MongoDB privilégie la <b>cohérence</b> (système <b>CP</b>)</p></div>
+    </div>
+  </section>
+
+  <!-- 9 COHERENCE detail -->
+  <section class="slide">
+    <h2>Cohérence — arbitrages démontrés</h2>
+    <table>
+      <tr><th>Niveau</th><th>Garantie</th><th>Latence</th></tr>
+      <tr><td><code>w:1</code></td><td>primaire seul (rollback possible)</td><td>la + faible</td></tr>
+      <tr><td><code>w:"majority"</code></td><td>majorité répliquée · pas de dirty read</td><td>+ élevée</td></tr>
+      <tr><td><code>readConcern:majority</code></td><td>ne lit rien d'annulable</td><td>+</td></tr>
+      <tr><td><code>readPref:secondaryPreferred</code></td><td>déleste le primaire (BI)</td><td>—</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1em"><b>Règle UrbanMove :</b> paiements en <code>w:"majority"</code> · BI en <code>secondaryPreferred</code> · lectures critiques en <code>primary + readConcern:majority</code>. Démo réelle sur <code>shard1rs</code> (3 membres) via <code>make readpref</code>.</p>
+  </section>
+
+  <!-- 10 CLES SHARDING -->
+  <section class="slide">
+    <h2><span class="tag">Partie 4</span> Clés de sharding — comparaison</h2>
+    <table>
+      <tr><th>Stratégie</th><th>Écritures</th><th>Req. ciblées</th><th>Req. plage</th><th>Résidence</th></tr>
+      <tr><td><b>Hashed</b></td><td>Excellente</td><td>égalité clé</td><td>Non (broadcast)</td><td>Non</td></tr>
+      <tr><td><b>Ranged</b></td><td>hot-spot possible</td><td>Oui</td><td>Oui</td><td>Partielle</td></tr>
+      <tr><td><b>Ranged + Zones</b></td><td>Contrôlée</td><td>Oui (préfixe)</td><td>Oui</td><td><b>Oui (pays)</b></td></tr>
+    </table>
+    <div class="grid" style="margin-top:1em">
+      <div class="card"><h3>users → hashed</h3><p>ObjectId monotone → le hash évite le hot-spot, répartit les écritures.</p></div>
+      <div class="card"><h3>trips → ranged + zones</h3><p>Préfixe <code>country</code> : résidence par pays <b>+</b> requêtes ciblées sur 1 shard.</p></div>
+    </div>
+  </section>
+
+  <!-- 11 CIBLEE VS BROADCAST -->
+  <section class="slide">
+    <h2>Ciblée vs scatter-gather</h2>
+    <div class="grid">
+      <div class="card" style="border-color:var(--accent)">
+        <h3 style="color:var(--accent)">Requête ciblée ✓</h3>
+        <div class="code">db.trips.find({ country:"BJ" })</div>
+        <p style="margin-top:.6em">Le préfixe de clé → <b>1 seul shard</b> (la zone BJ = shard1rs). Rapide.</p>
+      </div>
+      <div class="card" style="border-color:var(--warn)">
+        <h3 style="color:var(--warn)">Scatter-gather ✗</h3>
+        <div class="code">db.trips.find({ trip_type:"moto" })</div>
+        <p style="margin-top:.6em">Pas de préfixe → <b>les 4 shards</b> interrogés puis fusionnés. Coûteux.</p>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:1em">Démontré par <code>make shardkeys</code> : nombre de shards interrogés + temps d'exécution.</p>
+  </section>
+
+  <!-- 12 PERFORMANCES -->
+  <section class="slide">
+    <h2><span class="tag">Partie 5</span> Performances</h2>
+    <div class="grid">
+      <div class="card"><h3>Indexation</h3><ul><li>Composés : <code>city+date</code>, <code>status+type</code></li><li>Géospatial : <code>pickup 2dsphere</code></li><li>Historique : <code>user_id+date</code></li></ul></div>
+      <div class="card"><h3>Plans d'exécution</h3><ul><li><code>explain()</code> : COLLSCAN vs IXSCAN</li><li>docs examinés / retournés</li><li>temps d'exécution</li></ul></div>
+      <div class="card"><h3>Agrégations</h3><ul><li>CA par pays / type</li><li>Top villes, taux d'annulation</li><li>CA mensuel, <code>$lookup</code> chauffeurs</li></ul></div>
+      <div class="card"><h3>Benchmarks</h3><ul><li>Index : gain <b>×__</b></li><li>Ciblée vs broadcast</li><li><code>make perf</code> (mesures reproductibles)</li></ul></div>
+    </div>
+  </section>
+
+  <!-- 13 BENCHMARKS placeholder -->
+  <section class="slide">
+    <h2>Benchmarks — résultats</h2>
+    <p class="muted">Machine : _(CPU / RAM)_ · Jeu : _(NB_TRIPS)_ courses · à compléter avec <code>make perf</code></p>
+    <table style="margin-top:1em">
+      <tr><th>Benchmark</th><th>Sans optim.</th><th>Avec optim.</th><th>Gain</th></tr>
+      <tr><td>Filtre <code>city + date</code></td><td>__ ms (COLLSCAN)</td><td>__ ms (IXSCAN)</td><td class="accent">×__</td></tr>
+      <tr><td>Ciblée vs broadcast</td><td>__ ms (1 shard)</td><td>__ ms (4 shards)</td><td>—</td></tr>
+      <tr><td>Agrégation CA / pays</td><td>__ ms</td><td>—</td><td>—</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1em">💡 Remplacer les <code>__</code> par les valeurs mesurées avant la soutenance.</p>
+  </section>
+
+  <!-- 14 USE CASE -->
+  <section class="slide">
+    <h2><span class="tag">Partie 6</span> Use case — fil rouge</h2>
+    <p class="lead">Tableau de bord opérationnel multi-pays : un dispatcher (BJ) en temps réel + la BI du siège en analytique nocturne.</p>
+    <table style="margin-top:.8em">
+      <tr><th>Étape du scénario</th><th>Mécanisme</th><th>Partie</th></tr>
+      <tr><td>Création massive de courses</td><td>écritures réparties par clé</td><td>1, 4</td></tr>
+      <tr><td>Dispatcher limité aux courses</td><td>rôle custom <code>dispatchOperator</code></td><td>2</td></tr>
+      <tr><td>Courses d'un pays = 1 shard</td><td>zone sharding + ciblage</td><td>4, 5</td></tr>
+      <tr><td>Confirmation de paiement</td><td><code>writeConcern:majority</code></td><td>3</td></tr>
+      <tr><td>Reporting sans charger la prod</td><td>read pref <code>secondaryPreferred</code></td><td>3</td></tr>
+      <tr><td>Dashboard top villes / CA</td><td>index + agrégation</td><td>5</td></tr>
+    </table>
+  </section>
+
+  <!-- 15 DEMO -->
+  <section class="slide">
+    <h2>Démonstration live</h2>
+    <div class="code">make setup        # cluster + sécurité + shards + zones
+make data         # 200 000 courses
+make status       # 4 shards, zones, chunks
+make authtest     # RBAC : dispatcher refusé sur users
+make consistency  # write / read concern
+make shardkeys    # ciblée vs broadcast
+make perf         # benchmarks chiffrés</div>
+    <p class="muted" style="margin-top:1em">Une commande <code>make</code> par partie — le cluster est déjà opérationnel.</p>
+  </section>
+
+  <!-- 16 CONCLUSION -->
+  <section class="slide">
+    <h2>Conclusion</h2>
+    <div class="grid">
+      <div class="card"><h3>Ce que l'architecture apporte</h3><ul><li>Scalabilité horizontale (sharding)</li><li>Résidence des données (zones/pays)</li><li>Sécurité (auth interne + RBAC)</li><li>Performance (index, ciblage, agrégations)</li></ul></div>
+      <div class="card"><h3>Limites & production</h3><ul><li>Maquette : shards 2-4 mono-membres</li><li>Prod : 3 membres/shard, config répliqué</li><li>Plusieurs <code>mongos</code> + load-balancer</li><li>TLS + authentification x.509</li></ul></div>
+    </div>
+    <p style="margin-top:1.2em;font-size:clamp(18px,2.4vw,30px)">Merci — <span class="accent">questions ?</span></p>
+  </section>
+
+</div>
+<footer><span>MongoDB · Sharding, Sécurité & Performances</span><span id="pageno"></span></footer>
+<div class="hint">← → pour naviguer · F plein écran · P imprimer (PDF)</div>
+<script>
+  const slides=[...document.querySelectorAll('.slide')];let i=0;
+  const bar=document.getElementById('bar'),pageno=document.getElementById('pageno');
+  function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('active',k===i));bar.style.width=((i+1)/slides.length*100)+'%';pageno.textContent=(i+1)+' / '+slides.length;}
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown')show(i+1);
+    else if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1);
+    else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1);
+    else if(e.key.toLowerCase()==='f'){if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}
+    else if(e.key.toLowerCase()==='p')window.print();
+  });
+  document.addEventListener('click',e=>{if(e.clientX>window.innerWidth*0.55)show(i+1);else if(e.clientX<window.innerWidth*0.45)show(i-1);});
+  show(0);
+</script>
+</body>
+</html>
